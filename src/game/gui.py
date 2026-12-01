@@ -9,6 +9,7 @@ from ..classes.deck import Deck
 from ..classes.hand import Hand
 from .round import MAX_PLAYERS, OUTCOMES, Round
 from .round import TARGET
+from .probability_engine import ProbabilityEngine
 
 DESIGN_W, DESIGN_H = 1440, 800
 
@@ -73,7 +74,9 @@ class Layout:
     """
 
     def __init__(self, scale: float) -> None:
+        """Calculate all window and table dimensions for the selected scale."""
         def s(value: float) -> int:
+            """Scale a design-space measurement to an integer pixel size."""
             return max(1, round(value * scale))
 
         self.scale: float = scale
@@ -138,20 +141,24 @@ def choose_scale() -> float:
 
 
 def load_image(path: Path, size: tuple[int, int]) -> pygame.Surface:
+    """Load an image with transparency and resize it smoothly."""
     image = pygame.image.load(str(path)).convert_alpha()
     return pygame.transform.smoothscale(image, size)
 
 
 def load_mat(path: Path, size: tuple[int, int]) -> pygame.Surface:
+    """Load an opaque table background and resize it smoothly."""
     image = pygame.image.load(str(path)).convert()
     return pygame.transform.smoothscale(image, size)
 
 
 def ease_out(t: float) -> float:
+    """Return a cubic ease-out interpolation value for an animation."""
     return 1 - (1 - t) ** 3
 
 
 def hand_label(hand: Hand) -> str:
+    """Return the display label for a hand total or terminal state."""
     if hand.is_blackjack:
         return "Blackjack"
     if hand.value > TARGET:
@@ -160,13 +167,17 @@ def hand_label(hand: Hand) -> str:
 
 
 class Button:
+    """A styled clickable button used by the menus and table."""
+
     def __init__(self, action: str, label: str, rect: pygame.Rect, layout: Layout) -> None:
+        """Store the button action, label, bounds, and shared layout."""
         self.action: str = action
         self.label: str = label
         self.rect: pygame.Rect = rect
         self.layout: Layout = layout
 
     def draw(self, screen: pygame.Surface, font: pygame.font.Font, mouse_pos: tuple[int, int], mouse_down: bool, enabled: bool) -> None:
+        """Render the button with hover, pressed, and disabled states."""
         L = self.layout
         hover = enabled and self.rect.collidepoint(mouse_pos)
         pressed = hover and mouse_down
@@ -208,6 +219,7 @@ class Game:
     """Menu + table state, drawing and animation timing. All times are pygame ticks (ms)."""
 
     def __init__(self, layout: Layout) -> None:
+        """Load visual assets and initialize menu, round, and animation state."""
         L = self.L = layout
         self.mat: pygame.Surface = load_mat(MAT_PATH, L.window)
         self.mats: dict[int, pygame.Surface] = {n: load_mat(path, L.window) for n, path in MAT_PATHS.items()}
@@ -222,6 +234,8 @@ class Game:
 
         self.state: str = "menu"
         self.num_players: int = 1
+        self.probability_hints: bool = False
+        self.advice = None
         self.round: Round | None = None
 
         self.appear: dict[object, int] = {}
@@ -245,18 +259,45 @@ class Game:
                    pygame.Rect(mx0 + (n - 1) * (mw + mgap), L.menu_button_y, mw, mh), L)
             for n in range(1, MAX_PLAYERS + 1)
         ]
+        smx0 = (L.width - (3 * mw + 2 * mgap)) // 2
+        self.single_mode_buttons: list[Button] = [
+            Button("mode:standard", "Standard",
+                   pygame.Rect(smx0, L.menu_button_y, mw, mh), L),
+            Button("mode:hints", "Probability hints",
+                   pygame.Rect(smx0 + mw + mgap, L.menu_button_y, mw, mh), L),
+            Button("back", "Back",
+                   pygame.Rect(smx0 + 2 * (mw + mgap), L.menu_button_y, mw, mh), L),
+        ]
         self.menu_keys: dict[int, str] = {getattr(pygame, f"K_{n}"): f"players:{n}" for n in range(1, MAX_PLAYERS + 1)}
+        self.single_mode_keys: dict[int, str] = {
+            pygame.K_1: "mode:standard",
+            pygame.K_2: "mode:hints",
+            pygame.K_ESCAPE: "back",
+        }
         self.table_keys: dict[int, str] = {pygame.K_h: "hit", pygame.K_s: "stand", pygame.K_n: "new", pygame.K_m: "menu"}
 
     def buttons(self) -> list[Button]:
-        return self.menu_buttons if self.state == "menu" else self.table_buttons
+        """Return the buttons belonging to the current menu or table state."""
+        if self.state == "menu":
+            return self.menu_buttons
+        if self.state == "single_menu":
+            return self.single_mode_buttons
+        return self.table_buttons
 
     def key_actions(self) -> dict[int, str]:
-        return self.menu_keys if self.state == "menu" else self.table_keys
+        """Map keyboard keys to actions for the current screen."""
+        if self.state == "menu":
+            return self.menu_keys
+        if self.state == "single_menu":
+            return self.single_mode_keys
+        return self.table_keys
 
     def enabled_actions(self) -> set[str]:
+        """Return actions currently permitted by the game state."""
         if self.state == "menu":
             return {b.action for b in self.menu_buttons}
+        if self.state == "single_menu":
+            return {b.action for b in self.single_mode_buttons}
         actions = {"menu"}
         if self.round and not self.round.dealer_turn:
             actions |= {"hit", "stand"}
@@ -265,20 +306,55 @@ class Game:
         return actions
 
     def handle(self, action: str, now: int) -> None:
+        """Apply a menu or gameplay action and update probability advice."""
         if action.startswith("players:"):
             self.num_players = int(action.split(":")[1])
+            if self.num_players == 1:
+                self.state = "single_menu"
+            else:
+                self.probability_hints = False
+                self.state = "table"
+                self.new_round(now)
+        elif action == "mode:standard":
+            self.num_players = 1
+            self.probability_hints = False
             self.state = "table"
             self.new_round(now)
+        elif action == "mode:hints":
+            self.num_players = 1
+            self.probability_hints = True
+            self.state = "table"
+            self.new_round(now)
+        elif action == "back":
+            self.state = "menu"
         elif action == "menu":
             self.state = "menu"
         elif action == "new":
             self.new_round(now)
         elif action == "hit" and self.round:
             self.round.hit()
+            self.refresh_advice()
         elif action == "stand" and self.round:
             self.round.stand()
+            self.refresh_advice()
+
+    def refresh_advice(self) -> None:
+        """Recalculate hints when the player has an available decision."""
+        self.advice = None
+        if (
+            self.probability_hints
+            and self.round
+            and not self.round.dealer_turn
+            and self.round.active_seat is not None
+            and not self.round.active_seat.done
+        ):
+            try:
+                self.advice = ProbabilityEngine(self.round).calculate()
+            except ValueError:
+                self.advice = None
 
     def new_round(self, now: int) -> None:
+        """Create and deal a new round, resetting animation and hint state."""
         deck = Deck()
         deck.shuffle()
         self.round = Round(deck, self.num_players)
@@ -293,8 +369,10 @@ class Game:
         self.reveal_at = None
         self.dealer_ready_at = 0
         self.finished = False
+        self.refresh_advice()
 
     def update(self, now: int) -> None:
+        """Advance dealer actions and round completion using pygame ticks."""
         if self.state != "table" or not self.round:
             return
         r = self.round
@@ -308,7 +386,8 @@ class Game:
             self.finished = r.is_over and now >= self.reveal_at + FLIP_MS
 
     def draw(self, screen: pygame.Surface, mouse_pos: tuple[int, int], mouse_down: bool, now: int) -> None:
-        if self.state == "menu":
+        """Draw the active screen and all of its buttons."""
+        if self.state in ("menu", "single_menu"):
             self._draw_menu(screen)
         else:
             self._draw_table(screen, now)
@@ -317,17 +396,26 @@ class Game:
             button.draw(screen, self.font, mouse_pos, mouse_down, button.action in enabled)
 
     def _text(self, screen: pygame.Surface, font: pygame.font.Font, text: str, color: tuple[int, int, int], center: tuple[int, int]) -> None:
+        """Render text centered at the supplied screen coordinates."""
         surface = font.render(text, True, color)
         screen.blit(surface, surface.get_rect(center=center))
 
     def _draw_menu(self, screen: pygame.Surface) -> None:
+        """Draw either the player-count menu or single-player mode menu."""
         L = self.L
         screen.blit(self.mat, (0, 0))
-        self._text(screen, self.font_title, "Blackjack", GOLD, (L.center_x, L.menu_title_y))
-        self._text(screen, self.font, "How many players?", TEXT_COLOR, (L.center_x, L.menu_sub_y))
-        self._text(screen, self.font, "Press 1-4 or click", GREY, (L.center_x, L.menu_hint_y))
+        if self.state == "menu":
+            self._text(screen, self.font_title, "Blackjack", GOLD, (L.center_x, L.menu_title_y))
+            self._text(screen, self.font, "How many players?", TEXT_COLOR, (L.center_x, L.menu_sub_y))
+            self._text(screen, self.font, "Press 1-4 or click", GREY, (L.center_x, L.menu_hint_y))
+        else:
+            self._text(screen, self.font_title, "Blackjack", GOLD, (L.center_x, L.menu_title_y))
+            self._text(screen, self.font, "Choose single-player mode", TEXT_COLOR, (L.center_x, L.menu_sub_y))
+            self._text(screen, self.font, "Press 1 for standard, 2 for probability hints", GREY,
+                       (L.center_x, L.menu_hint_y))
 
     def _draw_hand(self, screen: pygame.Surface, hand: Hand, y: int, center_x: int, max_width: int, now: int, hide_second: bool = False, flip_t: float | None = None) -> None:
+        """Draw a hand with dealing animation and optional hole-card concealment."""
         L = self.L
         xs = L.hand_positions(len(hand.cards), center_x, max_width)
         for i, (card, x) in enumerate(zip(hand.cards, xs)):
@@ -353,6 +441,7 @@ class Game:
             screen.blit(image, (px, py))
 
     def _draw_panel(self, screen: pygame.Surface, rect: pygame.Rect, active: bool) -> None:
+        """Draw a translucent player panel, highlighting the active seat."""
         L = self.L
         surface = pygame.Surface(rect.size, pygame.SRCALPHA)
         pygame.draw.rect(surface, (5, 19, 14, 105), surface.get_rect(), border_radius=L.panel_radius)
@@ -366,7 +455,43 @@ class Game:
                              border_radius=max(2, L.panel_radius - 3))
         screen.blit(surface, rect.topleft)
 
+    def _draw_probability_hint(self, screen: pygame.Surface) -> None:
+        """Display exact hit/stand probabilities and the suggested action."""
+        if not self.probability_hints or self.advice is None:
+            return
+
+        L = self.L
+        scale = L.scale
+        rect = pygame.Rect(round(24 * scale), round(300 * scale),
+                           round(320 * scale), round(218 * scale))
+        panel = pygame.Surface(rect.size, pygame.SRCALPHA)
+        pygame.draw.rect(panel, (5, 19, 14, 205), panel.get_rect(), border_radius=round(12 * scale))
+        pygame.draw.rect(panel, (202, 164, 91, 190), panel.get_rect(), width=max(1, round(2 * scale)),
+                         border_radius=round(12 * scale))
+        screen.blit(panel, rect.topleft)
+
+        small = pygame.font.SysFont(FONT_NAMES, max(14, round(19 * scale)))
+        regular = pygame.font.SysFont(FONT_NAMES, max(15, round(21 * scale)))
+        x = rect.x + round(18 * scale)
+        y = rect.y + round(15 * scale)
+        line = round(31 * scale)
+
+        def write(value: str, font, color=TEXT_COLOR):
+            """Render one hint line and move the cursor down."""
+            nonlocal y
+            surface = font.render(value, True, color)
+            screen.blit(surface, (x, y))
+            y += line
+
+        write("STATISTICAL HINT", small, GOLD)
+        write(f"HIT   Win: {self.advice.hit.win:.1%}", regular)
+        write(f"      Push: {self.advice.hit.push:.1%}", small, GREY)
+        write(f"STAND Win: {self.advice.stand.win:.1%}", regular)
+        write(f"      Push: {self.advice.stand.push:.1%}", small, GREY)
+        write(f"Suggested: {self.advice.recommended_action}", regular, GOLD)
+
     def _draw_table(self, screen: pygame.Surface, now: int) -> None:
+        """Draw the dealer, player hands, hint panel, and round status."""
         L = self.L
         r = self.round
         if not r:
@@ -406,6 +531,8 @@ class Game:
                     self._text(screen, self.font_big, result, OUTCOME_COLORS[result],
                                (cx, cards_y + L.card_h + L.result_dy))
 
+        self._draw_probability_hint(screen)
+
         if self.finished:
             status, color = "Round over - press N for a new round", TEXT_COLOR
         elif r.dealer_turn:
@@ -418,6 +545,7 @@ class Game:
 
 
 def main() -> None:
+    """Initialize Pygame and run the main event, update, and draw loop."""
     if sys.platform == "win32":
         try:
             ctypes.windll.user32.SetProcessDPIAware()
