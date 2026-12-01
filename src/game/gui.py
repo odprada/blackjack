@@ -31,7 +31,7 @@ PATHS = {
 }
 
 CAPTION = "blackjack"
-FPS = 60
+FPS = 165
 
 FONT_NAMES = "georgia,dejavuserif,timesnewroman"
 

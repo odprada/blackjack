@@ -37,6 +37,10 @@ def _evaluate(self) -> tuple[int, bool]:
 
 * I asked ChatGPT to split the Round and Seat classes (previously both contained in the Round.py file) into two different files. It did split the classes, but it also modified the code without being asked to.
 
+### 2. Generating specific mats that suit the game implementation.
+
+* I asked different LLMs to generate game mats for different modes of play, and none of them gave good results. To deal with this I used the same mat for every mode and changed the details through the pygame GUI.
+
 ## AI usage volume
 
 * Around 50% of the code was AI-written/assisted, with most of the volume concentrated in the GUI (pygame).
