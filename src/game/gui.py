@@ -527,7 +527,7 @@ class Game:
             screen.blit(surface, (x, y))
             y += line
 
-        write("STATISTICAL HINT", small, GOLD)
+        write("PROBABILITY HINTS", small, GOLD)
         write(f"HIT   Win: {self.advice.hit.win:.1%}", regular)
         write(f"      Push: {self.advice.hit.push:.1%}", small, GREY)
         write(f"STAND Win: {self.advice.stand.win:.1%}", regular)
