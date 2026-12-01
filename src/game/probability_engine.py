@@ -20,6 +20,7 @@ VALUES = {
     "K": 10,
 }
 
+TARGET_VALUE = 21
 BUST = 22
 DEALER_BLACKJACK = 23
 
@@ -53,7 +54,7 @@ def _add_card(total: int, soft_aces: int, rank: str) -> tuple[int, int]:
     total += VALUES[rank]
     if rank == "A":
         soft_aces += 1
-    while total > 21 and soft_aces:
+    while total > TARGET_VALUE and soft_aces:
         total -= 10
         soft_aces -= 1
     return total, soft_aces
@@ -90,7 +91,7 @@ class ProbabilityEngine:
         self.player = round_state.active_seat
         if self.player is None:
             raise ValueError("There is no active player.")
-        if self.player.hand.is_blackjack or self.player.hand.value >= 21:
+        if self.player.hand.is_blackjack or self.player.hand.value >= TARGET_VALUE:
             raise ValueError("There is no hit/stand decision for this hand.")
 
         dealer_cards = round_state.dealer_hand.cards
@@ -131,7 +132,7 @@ class ProbabilityEngine:
                 next_counts = list(counts)
                 next_counts[index] -= 1
                 next_total, next_soft = _add_card(total, soft_aces, rank)
-                if next_total > 21:
+                if next_total > TARGET_VALUE:
                     branches = ((BUST, 1.0),)
                 else:
                     branches = play(next_total, next_soft, tuple(next_counts))
@@ -212,9 +213,9 @@ class ProbabilityEngine:
             next_total, next_soft = _add_card(total, soft_aces, rank)
             probability = count / remaining
 
-            if next_total > 21:
+            if next_total > TARGET_VALUE:
                 branch = OutcomeProbabilities(0.0, 0.0, 1.0)
-            elif next_total == 21:
+            elif next_total == TARGET_VALUE:
                 branch = self._stand(next_total, next_counts)
             else:
                 branch = self._optimal(next_total, next_soft, next_counts)
@@ -234,7 +235,7 @@ class ProbabilityEngine:
             return cached
 
         stand = self._stand(total, counts)
-        if total >= 21 or sum(counts) == 0:
+        if total >= TARGET_VALUE or sum(counts) == 0:
             self._optimal_cache[key] = stand
             return stand
 
