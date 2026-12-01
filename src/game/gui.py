@@ -10,6 +10,7 @@ from ..classes.hand import Hand
 from .round import MAX_PLAYERS, OUTCOMES, Round
 from .round import TARGET
 from .probability_engine import ProbabilityEngine
+from .bot import BlackjackBot
 
 DESIGN_W, DESIGN_H = 1440, 800
 
@@ -65,6 +66,7 @@ DEAL_STAGGER_MS = 140
 FLIP_MS = 320
 DEALER_PAUSE_MS = 450
 DEALER_DRAW_MS = 650
+BOT_THINK_MS = 1500
 
 
 class Layout:
@@ -74,9 +76,7 @@ class Layout:
     """
 
     def __init__(self, scale: float) -> None:
-        """Calculate all window and table dimensions for the selected scale."""
         def s(value: float) -> int:
-            """Scale a design-space measurement to an integer pixel size."""
             return max(1, round(value * scale))
 
         self.scale: float = scale
@@ -141,24 +141,20 @@ def choose_scale() -> float:
 
 
 def load_image(path: Path, size: tuple[int, int]) -> pygame.Surface:
-    """Load an image with transparency and resize it smoothly."""
     image = pygame.image.load(str(path)).convert_alpha()
     return pygame.transform.smoothscale(image, size)
 
 
 def load_mat(path: Path, size: tuple[int, int]) -> pygame.Surface:
-    """Load an opaque table background and resize it smoothly."""
     image = pygame.image.load(str(path)).convert()
     return pygame.transform.smoothscale(image, size)
 
 
 def ease_out(t: float) -> float:
-    """Return a cubic ease-out interpolation value for an animation."""
     return 1 - (1 - t) ** 3
 
 
 def hand_label(hand: Hand) -> str:
-    """Return the display label for a hand total or terminal state."""
     if hand.is_blackjack:
         return "Blackjack"
     if hand.value > TARGET:
@@ -167,17 +163,13 @@ def hand_label(hand: Hand) -> str:
 
 
 class Button:
-    """A styled clickable button used by the menus and table."""
-
     def __init__(self, action: str, label: str, rect: pygame.Rect, layout: Layout) -> None:
-        """Store the button action, label, bounds, and shared layout."""
         self.action: str = action
         self.label: str = label
         self.rect: pygame.Rect = rect
         self.layout: Layout = layout
 
     def draw(self, screen: pygame.Surface, font: pygame.font.Font, mouse_pos: tuple[int, int], mouse_down: bool, enabled: bool) -> None:
-        """Render the button with hover, pressed, and disabled states."""
         L = self.layout
         hover = enabled and self.rect.collidepoint(mouse_pos)
         pressed = hover and mouse_down
@@ -219,7 +211,6 @@ class Game:
     """Menu + table state, drawing and animation timing. All times are pygame ticks (ms)."""
 
     def __init__(self, layout: Layout) -> None:
-        """Load visual assets and initialize menu, round, and animation state."""
         L = self.L = layout
         self.mat: pygame.Surface = load_mat(MAT_PATH, L.window)
         self.mats: dict[int, pygame.Surface] = {n: load_mat(path, L.window) for n, path in MAT_PATHS.items()}
@@ -232,11 +223,15 @@ class Game:
         self.font_big: pygame.font.Font = pygame.font.SysFont(FONT_NAMES, L.font_big_size, bold=True)
         self.font_title: pygame.font.Font = pygame.font.SysFont(FONT_NAMES, L.font_title_size, bold=True)
 
-        self.state: str = "menu"
+        self.state: str = "setup"
+        self.num_human_players: int = 1
+        self.num_bots: int = 0
         self.num_players: int = 1
         self.probability_hints: bool = False
         self.advice = None
         self.round: Round | None = None
+        self.bot = BlackjackBot()
+        self.bot_ready_at: int | None = None
 
         self.appear: dict[object, int] = {}
         self.settle_at: int = 0
@@ -252,13 +247,18 @@ class Game:
                 [("hit", "Hit (H)"), ("stand", "Stand (S)"), ("new", "New (N)"), ("menu", "Menu (M)")]
             )
         ]
-        mw, mh, mgap = L.menu_button_w, L.menu_button_h, L.menu_button_gap
-        mx0 = (L.width - (MAX_PLAYERS * mw + (MAX_PLAYERS - 1) * mgap)) // 2
-        self.menu_buttons: list[Button] = [
-            Button(f"players:{n}", f"{n} player{'s' if n > 1 else ''}",
-                   pygame.Rect(mx0 + (n - 1) * (mw + mgap), L.menu_button_y, mw, mh), L)
-            for n in range(1, MAX_PLAYERS + 1)
+        setup_w, setup_h = round(100 * L.scale), round(58 * L.scale)
+        action_w, action_h = round(200 * L.scale), round(65 * L.scale)
+        cx = L.center_x
+        self.setup_buttons: list[Button] = [
+            Button("humans:-", "-", pygame.Rect(cx - round(190 * L.scale), round(400 * L.scale), setup_w, setup_h), L),
+            Button("humans:+", "+", pygame.Rect(cx + round(90 * L.scale), round(400 * L.scale), setup_w, setup_h), L),
+            Button("bots:-", "-", pygame.Rect(cx - round(190 * L.scale), round(495 * L.scale), setup_w, setup_h), L),
+            Button("bots:+", "+", pygame.Rect(cx + round(90 * L.scale), round(495 * L.scale), setup_w, setup_h), L),
+            Button("start", "Start", pygame.Rect(cx - round(210 * L.scale), round(665 * L.scale), action_w, action_h), L),
+            Button("reset", "Reset", pygame.Rect(cx + round(10 * L.scale), round(665 * L.scale), action_w, action_h), L),
         ]
+        mw, mh, mgap = L.menu_button_w, L.menu_button_h, L.menu_button_gap
         smx0 = (L.width - (3 * mw + 2 * mgap)) // 2
         self.single_mode_buttons: list[Button] = [
             Button("mode:standard", "Standard",
@@ -268,7 +268,7 @@ class Game:
             Button("back", "Back",
                    pygame.Rect(smx0 + 2 * (mw + mgap), L.menu_button_y, mw, mh), L),
         ]
-        self.menu_keys: dict[int, str] = {getattr(pygame, f"K_{n}"): f"players:{n}" for n in range(1, MAX_PLAYERS + 1)}
+        self.setup_keys: dict[int, str] = {pygame.K_RETURN: "start"}
         self.single_mode_keys: dict[int, str] = {
             pygame.K_1: "mode:standard",
             pygame.K_2: "mode:hints",
@@ -277,69 +277,97 @@ class Game:
         self.table_keys: dict[int, str] = {pygame.K_h: "hit", pygame.K_s: "stand", pygame.K_n: "new", pygame.K_m: "menu"}
 
     def buttons(self) -> list[Button]:
-        """Return the buttons belonging to the current menu or table state."""
-        if self.state == "menu":
-            return self.menu_buttons
+        if self.state == "setup":
+            return self.setup_buttons
         if self.state == "single_menu":
             return self.single_mode_buttons
         return self.table_buttons
 
     def key_actions(self) -> dict[int, str]:
-        """Map keyboard keys to actions for the current screen."""
-        if self.state == "menu":
-            return self.menu_keys
+        if self.state == "setup":
+            return self.setup_keys
         if self.state == "single_menu":
             return self.single_mode_keys
         return self.table_keys
 
     def enabled_actions(self) -> set[str]:
-        """Return actions currently permitted by the game state."""
-        if self.state == "menu":
-            return {b.action for b in self.menu_buttons}
+        if self.state == "setup":
+            actions = {"start", "reset"}
+            if self.num_human_players > 1:
+                actions.add("humans:-")
+            if self.num_human_players + self.num_bots < MAX_PLAYERS:
+                actions.add("humans:+")
+                actions.add("bots:+")
+            if self.num_bots > 0:
+                actions.add("bots:-")
+            return actions
         if self.state == "single_menu":
             return {b.action for b in self.single_mode_buttons}
         actions = {"menu"}
-        if self.round and not self.round.dealer_turn:
+        if (
+            self.round
+            and not self.round.dealer_turn
+            and not self.is_bot_seat(self.round.active_seat)
+        ):
             actions |= {"hit", "stand"}
         if self.finished:
             actions.add("new")
         return actions
 
     def handle(self, action: str, now: int) -> None:
-        """Apply a menu or gameplay action and update probability advice."""
-        if action.startswith("players:"):
-            self.num_players = int(action.split(":")[1])
-            if self.num_players == 1:
-                self.state = "single_menu"
-            else:
-                self.probability_hints = False
-                self.state = "table"
-                self.new_round(now)
+        if action == "humans:-" and self.num_human_players > 1:
+            self.num_human_players -= 1
+        elif action == "humans:+" and self.num_human_players + self.num_bots < MAX_PLAYERS:
+            self.num_human_players += 1
+        elif action == "bots:-" and self.num_bots > 0:
+            self.num_bots -= 1
+        elif action == "bots:+" and self.num_human_players + self.num_bots < MAX_PLAYERS:
+            self.num_bots += 1
+        elif action == "start":
+            self.start_game(now)
+        elif action == "reset":
+            self.num_human_players = 1
+            self.num_bots = 0
         elif action == "mode:standard":
-            self.num_players = 1
             self.probability_hints = False
             self.state = "table"
             self.new_round(now)
         elif action == "mode:hints":
-            self.num_players = 1
             self.probability_hints = True
             self.state = "table"
             self.new_round(now)
         elif action == "back":
-            self.state = "menu"
+            self.state = "setup"
         elif action == "menu":
-            self.state = "menu"
+            self.state = "setup"
         elif action == "new":
             self.new_round(now)
-        elif action == "hit" and self.round:
+        elif action == "hit" and self.round and not self.is_bot_seat(self.round.active_seat):
             self.round.hit()
+            self.bot_ready_at = None
             self.refresh_advice()
-        elif action == "stand" and self.round:
+        elif action == "stand" and self.round and not self.is_bot_seat(self.round.active_seat):
             self.round.stand()
+            self.bot_ready_at = None
             self.refresh_advice()
 
+    def start_game(self, now: int) -> None:
+        """Start a table using the selected human and bot seat counts."""
+        self.num_players = self.num_human_players + self.num_bots
+        if self.num_human_players == 1 and self.num_bots == 0:
+            self.state = "single_menu"
+            return
+
+        self.probability_hints = False
+        self.state = "table"
+        self.new_round(now)
+
+    @staticmethod
+    def is_bot_seat(seat) -> bool:
+        """Return whether a seat belongs to an automatically controlled bot."""
+        return seat is not None and seat.name.startswith("Bot ")
+
     def refresh_advice(self) -> None:
-        """Recalculate hints when the player has an available decision."""
         self.advice = None
         if (
             self.probability_hints
@@ -354,10 +382,12 @@ class Game:
                 self.advice = None
 
     def new_round(self, now: int) -> None:
-        """Create and deal a new round, resetting animation and hint state."""
         deck = Deck()
         deck.shuffle()
         self.round = Round(deck, self.num_players)
+        for index, seat in enumerate(self.round.seats[self.num_human_players:], start=1):
+            seat.name = f"Bot {index}"
+        self.bot_ready_at = None
 
         order = []
         for i in range(2):
@@ -372,10 +402,24 @@ class Game:
         self.refresh_advice()
 
     def update(self, now: int) -> None:
-        """Advance dealer actions and round completion using pygame ticks."""
         if self.state != "table" or not self.round:
             return
         r = self.round
+
+        if not r.dealer_turn and self.is_bot_seat(r.active_seat):
+            if self.bot_ready_at is None:
+                self.bot_ready_at = max(now, self.settle_at) + BOT_THINK_MS
+            elif now >= self.bot_ready_at:
+                action = self.bot.choose_action(r)
+                if action == "hit":
+                    r.hit()
+                else:
+                    r.stand()
+                self.bot_ready_at = None
+                self.refresh_advice()
+        else:
+            self.bot_ready_at = None
+
         if r.dealer_turn and self.reveal_at is None and now >= self.settle_at:
             self.reveal_at = now
             self.dealer_ready_at = now + FLIP_MS + DEALER_PAUSE_MS
@@ -386,8 +430,7 @@ class Game:
             self.finished = r.is_over and now >= self.reveal_at + FLIP_MS
 
     def draw(self, screen: pygame.Surface, mouse_pos: tuple[int, int], mouse_down: bool, now: int) -> None:
-        """Draw the active screen and all of its buttons."""
-        if self.state in ("menu", "single_menu"):
+        if self.state in ("setup", "single_menu"):
             self._draw_menu(screen)
         else:
             self._draw_table(screen, now)
@@ -396,26 +439,30 @@ class Game:
             button.draw(screen, self.font, mouse_pos, mouse_down, button.action in enabled)
 
     def _text(self, screen: pygame.Surface, font: pygame.font.Font, text: str, color: tuple[int, int, int], center: tuple[int, int]) -> None:
-        """Render text centered at the supplied screen coordinates."""
         surface = font.render(text, True, color)
         screen.blit(surface, surface.get_rect(center=center))
 
     def _draw_menu(self, screen: pygame.Surface) -> None:
-        """Draw either the player-count menu or single-player mode menu."""
         L = self.L
         screen.blit(self.mat, (0, 0))
-        if self.state == "menu":
-            self._text(screen, self.font_title, "Blackjack", GOLD, (L.center_x, L.menu_title_y))
-            self._text(screen, self.font, "How many players?", TEXT_COLOR, (L.center_x, L.menu_sub_y))
-            self._text(screen, self.font, "Press 1-4 or click", GREY, (L.center_x, L.menu_hint_y))
+        self._text(screen, self.font_title, "Blackjack", GOLD, (L.center_x, L.menu_title_y))
+        if self.state == "setup":
+            self._text(screen, self.font, "Configure your table", TEXT_COLOR, (L.center_x, L.menu_sub_y))
+            scale = L.scale
+            self._text(screen, self.font, "Human players", TEXT_COLOR, (L.center_x, round(370 * scale)))
+            self._text(screen, self.font_big, str(self.num_human_players), GOLD, (L.center_x, round(429 * scale)))
+            self._text(screen, self.font, "Algorithmic bots", TEXT_COLOR, (L.center_x, round(465 * scale)))
+            self._text(screen, self.font_big, str(self.num_bots), GOLD, (L.center_x, round(524 * scale)))
+            total = self.num_human_players + self.num_bots
+            self._text(screen, self.font, f"Total seats: {total}/{MAX_PLAYERS}", GREY, (L.center_x, round(590 * scale)))
+            self._text(screen, self.font, "At least one human; four seats maximum", GREY,
+                       (L.center_x, round(630 * scale)))
         else:
-            self._text(screen, self.font_title, "Blackjack", GOLD, (L.center_x, L.menu_title_y))
             self._text(screen, self.font, "Choose single-player mode", TEXT_COLOR, (L.center_x, L.menu_sub_y))
             self._text(screen, self.font, "Press 1 for standard, 2 for probability hints", GREY,
                        (L.center_x, L.menu_hint_y))
 
     def _draw_hand(self, screen: pygame.Surface, hand: Hand, y: int, center_x: int, max_width: int, now: int, hide_second: bool = False, flip_t: float | None = None) -> None:
-        """Draw a hand with dealing animation and optional hole-card concealment."""
         L = self.L
         xs = L.hand_positions(len(hand.cards), center_x, max_width)
         for i, (card, x) in enumerate(zip(hand.cards, xs)):
@@ -441,7 +488,6 @@ class Game:
             screen.blit(image, (px, py))
 
     def _draw_panel(self, screen: pygame.Surface, rect: pygame.Rect, active: bool) -> None:
-        """Draw a translucent player panel, highlighting the active seat."""
         L = self.L
         surface = pygame.Surface(rect.size, pygame.SRCALPHA)
         pygame.draw.rect(surface, (5, 19, 14, 105), surface.get_rect(), border_radius=L.panel_radius)
@@ -456,7 +502,6 @@ class Game:
         screen.blit(surface, rect.topleft)
 
     def _draw_probability_hint(self, screen: pygame.Surface) -> None:
-        """Display exact hit/stand probabilities and the suggested action."""
         if not self.probability_hints or self.advice is None:
             return
 
@@ -477,7 +522,6 @@ class Game:
         line = round(31 * scale)
 
         def write(value: str, font, color=TEXT_COLOR):
-            """Render one hint line and move the cursor down."""
             nonlocal y
             surface = font.render(value, True, color)
             screen.blit(surface, (x, y))
@@ -491,7 +535,6 @@ class Game:
         write(f"Suggested: {self.advice.recommended_action}", regular, GOLD)
 
     def _draw_table(self, screen: pygame.Surface, now: int) -> None:
-        """Draw the dealer, player hands, hint panel, and round status."""
         L = self.L
         r = self.round
         if not r:
@@ -540,12 +583,14 @@ class Game:
         else:
             active_s = r.active_seat
             active_name = active_s.name if active_s else "Player"
-            status, color = f"{active_name}'s turn", GOLD
+            if self.is_bot_seat(active_s):
+                status, color = f"{active_name} is thinking...", TEXT_COLOR
+            else:
+                status, color = f"{active_name}'s turn", GOLD
         self._text(screen, self.font, status, color, (L.center_x, L.status_y))
 
 
 def main() -> None:
-    """Initialize Pygame and run the main event, update, and draw loop."""
     if sys.platform == "win32":
         try:
             ctypes.windll.user32.SetProcessDPIAware()
@@ -553,6 +598,10 @@ def main() -> None:
             pass
 
     pygame.init()
+    arrow_cursor = pygame.cursors.Cursor(pygame.SYSTEM_CURSOR_ARROW)
+    hand_cursor = pygame.cursors.Cursor(pygame.SYSTEM_CURSOR_HAND)
+    current_cursor = arrow_cursor
+    pygame.mouse.set_cursor(arrow_cursor)
     layout = Layout(choose_scale())
     screen = pygame.display.set_mode(layout.window)
     pygame.display.set_caption(CAPTION)
@@ -576,6 +625,19 @@ def main() -> None:
                 game.handle(action, now)
 
         game.update(now)
+        mouse_pos = pygame.mouse.get_pos()
+        enabled = game.enabled_actions()
+
+        hovering = any(
+            button.rect.collidepoint(mouse_pos) and button.action in enabled
+            for button in game.buttons()
+        )
+
+        new_cursor = hand_cursor if hovering else arrow_cursor
+
+        if new_cursor != current_cursor:
+            pygame.mouse.set_cursor(new_cursor)
+        current_cursor = new_cursor
         game.draw(screen, pygame.mouse.get_pos(), pygame.mouse.get_pressed()[0], now)
         pygame.display.flip()
         clock.tick(FPS)

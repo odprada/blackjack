@@ -39,7 +39,7 @@ def _evaluate(self) -> tuple[int, bool]:
 
 ### 2. Generating specific mats that suit the game implementation.
 
-* I asked different LLMs to generate game mats for different modes of play, and none of them gave good results. To deal with this I used the same mat for every mode and changed the details through the pygame GUI.
+* I asked different LLMs to generate game mats for different modes of play, and none of them gave good results. To deal with this I generated one mat with python and used it for every mode, only changing the details through the pygame GUI.
 
 ## AI usage volume
 

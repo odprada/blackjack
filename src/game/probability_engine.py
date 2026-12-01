@@ -40,20 +40,16 @@ class OutcomeProbabilities:
 
 @dataclass(frozen=True)
 class Advice:
-    """Probability results for the two available player actions."""
-
     hit: OutcomeProbabilities
     stand: OutcomeProbabilities
     recommended_action: str
 
     @property
     def hit_advantage(self) -> float:
-        """Return the hit score minus the stand score."""
         return self.hit.expected_score - self.stand.expected_score
 
 
 def _add_card(total: int, soft_aces: int, rank: str) -> tuple[int, int]:
-    """Add a card and reduce aces from 11 to 1 when required."""
     total += VALUES[rank]
     if rank == "A":
         soft_aces += 1
@@ -64,7 +60,6 @@ def _add_card(total: int, soft_aces: int, rank: str) -> tuple[int, int]:
 
 
 def _hand_state(cards) -> tuple[int, int]:
-    """Calculate a hand total and the number of aces still counted as 11."""
     total = 0
     soft_aces = 0
     for card in cards:
@@ -86,7 +81,6 @@ class ProbabilityEngine:
     """
 
     def __init__(self, round_state):
-        """Build an evaluator from the current one-player round without mutating it."""
         if len(round_state.seats) != 1:
             raise ValueError("The probability engine is available only in one-player mode.")
         if round_state.dealer_turn or round_state.is_over:
@@ -114,17 +108,14 @@ class ProbabilityEngine:
 
     @staticmethod
     def _normalise(outcomes: tuple[float, float, float]) -> OutcomeProbabilities:
-        """Normalize win, push, and loss weights into probabilities."""
         total = sum(outcomes)
         if total == 0:
             return OutcomeProbabilities(0.0, 0.0, 0.0)
         return OutcomeProbabilities(*(value / total for value in outcomes))
 
     def _build_dealer_distribution(self):
-        """Create a cached function for the dealer final-total distribution."""
         @lru_cache(maxsize=None)
         def play(total: int, soft_aces: int, counts: tuple[int, ...]):
-            """Recursively draw for the dealer until standing or busting."""
             if total >= 17:
                 return ((total, 1.0),)
 
@@ -151,7 +142,6 @@ class ProbabilityEngine:
 
         @lru_cache(maxsize=None)
         def distribution(counts: tuple[int, ...]):
-            """Average dealer outcomes over every possible hidden card."""
             remaining = sum(counts)
             if remaining == 0:
                 return ((BUST, 1.0),)
@@ -184,7 +174,6 @@ class ProbabilityEngine:
         return distribution
 
     def _stand(self, total: int, counts: tuple[int, ...]) -> OutcomeProbabilities:
-        """Calculate the player's outcome probabilities when standing."""
         key = (total, counts)
         cached = self._stand_cache.get(key)
         if cached is not None:
@@ -208,7 +197,6 @@ class ProbabilityEngine:
     def _hit_then_optimal(
         self, total: int, soft_aces: int, counts: tuple[int, ...]
     ) -> OutcomeProbabilities:
-        """Draw one card, then continue with the best hit/stand decisions."""
         remaining = sum(counts)
         if remaining == 0:
             return self._stand(total, counts)
@@ -240,7 +228,6 @@ class ProbabilityEngine:
     def _optimal(
         self, total: int, soft_aces: int, counts: tuple[int, ...]
     ) -> OutcomeProbabilities:
-        """Choose hit or stand recursively to maximize the expected score."""
         key = (total, soft_aces, counts)
         cached = self._optimal_cache.get(key)
         if cached is not None:
