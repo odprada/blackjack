@@ -61,10 +61,12 @@ class Round:
 
     @property
     def active_seat(self) -> Seat | None:
+        """Returns the current seat or None."""
         return None if self.dealer_turn else self.seats[self.current]
 
     @property
     def dealer_must_draw(self) -> bool:
+        """ Whether the dealer is still to draw."""
         return (
             self.dealer_turn
             and self.dealer_hand.value < STAND_VALUE
@@ -73,6 +75,7 @@ class Round:
 
     @property
     def is_over(self) -> bool:
+        """Whether the round is over"""
         return self.dealer_turn and not self.dealer_must_draw
 
     def _advance(self) -> None:
