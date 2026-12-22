@@ -32,7 +32,7 @@ PATHS = {
 }
 
 CAPTION = "blackjack"
-FPS = 60
+FPS = 165
 
 FONT_NAMES = "georgia,dejavuserif,timesnewroman"
 
@@ -66,7 +66,7 @@ DEAL_STAGGER_MS = 140
 FLIP_MS = 320
 DEALER_PAUSE_MS = 450
 DEALER_DRAW_MS = 650
-BOT_THINK_MS = 1500
+BOT_THINK_MS = 1200
 
 
 class Layout:

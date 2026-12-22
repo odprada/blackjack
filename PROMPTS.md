@@ -1,46 +1,131 @@
 ## Tools
 
-* ChatGPT, Claude and Gemini were used for this project.
+* ChatGPT, Claude and Gemini were used in this project both to write parts of the code and to generate some of the assets used for the graphical interface of the game.
 
 ## Useful prompts
 
-### 1. Ace value handling (provided by Claude)
+### 1. Ace-value handling (Claude)
 
-* I asked Claude to provide a solution for handling the cases where the A cards should have value 1, i.e., when having the ace as 11 would bust the hand. The solution provided handles these cases affecting only the value of the hand, and leaving the card's attributes intact. Aditionally, it included an attribute "is_soft" obtained from the same evaluations, which tells us whether we have any soft aces (and hence a soft hand), that is, any aces with value 11.
+* I asked Claude to provide a solution for handling the cases where aces should have value 1, i.e., when having the ace as 11 would bust the hand. The solution provided handles these cases affecting only the value of the hand, and leaving the cards intact. Additionally, it included a property "is_soft" obtained from the same evaluations, which tells us whether we have any soft aces (and hence a soft hand), that is, any aces with value 11.
+
+* Prompt: "Come up with a possible solution to handle the cases where the value of the aces changes after taking a card, that is, when the value of the ace is cut from 11 to 1."
+Code provided to Claude (before updates):
 
 ```python
-def _evaluate(self) -> tuple[int, bool]:
+from dataclasses import dataclass
+from .card import Card
+
+
+@dataclass
+class Hand:
+    """
+    Attributes:
+        cards: Cards contained in the hand.
+
+    Properties:
+        card_number: Number of cards contained in the hand.
+        is_blackjack: Indicates whether the hand is a blackjack.
+        value: Sum of the values of all the hand's cards.
+    """
+
+    cards: list[Card]
+
+    @property
+    def card_number(self) -> int:
+        return len(self.cards)
+
+    @property
+    def is_blackjack(self) -> bool:
+        return self.card_number == 2 and self.value == 21
+
+    @property
+    def value(self) -> int:
+        return sum(x.cardvalue for x in self.cards)
+
+    def __post_init__(self) -> None:
+        if self.card_number == 0:
+            raise ValueError("Hand cannot be empty.")
+
+    def add_card(self, new_card: Card) -> None:
+        """Adds the card to the hand."""
+        self.cards.append(new_card) 
+```
+
+* Code after Claude's modifications:
+
+```python
+from dataclasses import dataclass
+from .card import Card
+
+
+@dataclass
+class Hand:
+    """
+    Attributes:
+        cards: Cards contained in the hand.
+
+    Properties:
+        card_number: Number of cards contained in the hand.
+        is_blackjack: Indicates whether the hand is a blackjack.
+        value: Sum of the values of all the hand's cards.
+    """
+
+    cards: list[Card]
+
+    @property
+    def card_number(self) -> int:
+        return len(self.cards)
+
+    @property
+    def is_blackjack(self) -> bool:
+        return self.card_number == 2 and self.value == 21
+
+    #evaluate function provided by Claude
+    def _evaluate(self) -> tuple[int, bool]:
         total = sum(c.cardvalue for c in self.cards)
         soft_aces = sum(1 for c in self.cards if c.rank == 'A')
         while total > 21 and soft_aces > 0:
             total -= 10
             soft_aces -= 1
         return total, soft_aces > 0
+
+    @property
+    def value(self) -> int:
+        return self._evaluate()[0]
+
+    @property
+    def is_soft(self) -> bool:
+        return self._evaluate()[1]
+
+    def __post_init__(self) -> None:
+        if self.card_number == 0:
+            raise ValueError("Hand cannot be empty.")
+
+    def add_card(self, new_card: Card) -> None:
+        """Adds the card to the hand."""
+        self.cards.append(new_card)
 ```
         
-### 2. Tests (provided by Claude).
+### 2. Tests (Claude)
 
 * I asked Claude to provide tests for all classes using pytest, which helped spotting edge cases that would have been hard for me to spot manually.
 
-### 3. Fixing constants (by Claude).
+### 3. Splitting the GUI file (Claude)
 
-* I asked Claude to take all constants out of the main code so that they sit at module level.
+* The GUI file (gui.py) ended up having way too many responsibilities, so I decided it should be split into different files and asked Claude to split it without modifying how the code works.
 
-### 4. Adding type hints.
-
-* I asked Gemini to add type hints to new functions.
 
 
 ## Bad prompts
 
-### 1. Round and Seat classes.
+### 1. Round and Seat classes (Claude)
 
 * I asked ChatGPT to split the Round and Seat classes (previously both contained in the Round.py file) into two different files. It did split the classes, but it also modified the code without being asked to.
 
-### 2. Generating specific mats that suit the game implementation.
+### 2. Generating specific mats that suit the game implementation (ChatGPT, Gemini, Claude)
 
 * I asked different LLMs to generate game mats for different modes of play, and none of them gave good results. To deal with this I generated one mat with python and used it for every mode, only changing the details through the pygame GUI.
 
 ## AI usage volume
 
-* Around 50% of the code was AI-written/assisted, with most of the volume concentrated in the GUI (pygame).
+* Around 50% of the code was AI-written/assisted, with most of the usage concentrated in the GUI.
