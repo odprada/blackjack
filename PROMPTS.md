@@ -106,14 +106,18 @@ class Hand:
         self.cards.append(new_card)
 ```
         
-### 2. Tests (Claude)
-
-* I asked Claude to provide tests for all classes using pytest, which helped spotting edge cases that would have been hard for me to spot manually.
-
 ### 3. Splitting the GUI file (Claude)
 
 * The GUI file (gui.py) ended up having way too many responsibilities, so I decided it should be split into different files and asked Claude to split it without modifying how the code works.
 
+* Prompt: "Split the GUI into different files which will be inside of a new gui subfolder inside of the game folder and send them to me. The code must remain as unchanged as possible since this is being done only to relieve the load on the gui.py file".
+
+* Claude completed the task following my instructions and provided all the new files as a package.
+
+
+### 2. Tests (Claude)
+
+* I asked Claude to provide tests for all classes using pytest, which helped spotting edge cases that would have been hard for me to spot manually.
 
 
 ## Bad prompts
