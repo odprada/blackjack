@@ -156,7 +156,7 @@ class Hand:
 
 * AI is good at clearly defined and repetitive tasks, and helps save time with those. It can also generate code it wasn't asked to write, so all the code has to be reviewed thoroughly in order to avoid unwanted lines.
 
-* One major weakness of AI, or at least of thee free models I used during the project, was designing coherent and aesthetically pleasant graphics.
+* One major weakness of AI, or at least of the free models I used during the project, was designing coherent and aesthetically pleasant graphics.
 
 
 ## AI usage volume
