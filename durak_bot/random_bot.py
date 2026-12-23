@@ -6,7 +6,7 @@ the tournament runner.
 
 import random
 
-from durak_bot.bot import (
+from bot import (
     AttackMove,
     Card,
     DefendMove,

@@ -26,8 +26,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from durak_bot.bot import DurakBot
-from durak_bot.game import DurakGame
+from bot import DurakBot
+from game import DurakGame
 
 
 # ------------------------------------------------------------------ #

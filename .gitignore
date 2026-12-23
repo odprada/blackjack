@@ -24,3 +24,9 @@ env/
 
 # pycode
 .pytest_cache/
+
+#bots
+aggressive_bot.py
+random_bot.py
+
+.gitignore

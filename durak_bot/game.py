@@ -19,7 +19,7 @@ from __future__ import annotations
 import random
 from typing import TYPE_CHECKING
 
-from durak_bot.bot import (
+from bot import (
     RANKS,
     SUITS,
     AttackMove,
@@ -31,7 +31,7 @@ from durak_bot.bot import (
 )
 
 if TYPE_CHECKING:
-    from durak_bot.bot import DurakBot, Move
+    from bot import DurakBot, Move
 
 MAX_TABLE_SIZE = 6
 
