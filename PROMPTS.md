@@ -106,18 +106,26 @@ class Hand:
         self.cards.append(new_card)
 ```
         
-### 3. Splitting the GUI file (Claude)
+### 2. Splitting the GUI file (Claude)
 
 * The GUI file (gui.py) ended up having way too many responsibilities, so I decided it should be split into different files and asked Claude to split it without modifying how the code works.
 
-* Prompt: "Split the GUI into different files which will be inside of a new gui subfolder inside of the game folder and send them to me. The code must remain as unchanged as possible since this is being done only to relieve the load on the gui.py file".
+* Prompt: "Split the GUI into different files which will be inside of a new gui subfolder inside of the game folder and send them to me. The code must remain as unchanged as possible since this is being done only to relieve the load on the gui.py file."
 
 * Claude completed the task following my instructions and provided all the new files as a package.
 
 
-### 2. Tests (Claude)
+### 3. Type hints and docstrings (Claude)
 
-* I asked Claude to provide tests for all classes using pytest, which helped spotting edge cases that would have been hard for me to spot manually.
+* I asked Claude to fill in type hints and docstrings wherever they were missing.
+
+* Prompt: "Access the repository and add type hints and docstrings wherever they're missing. Send me the patch as a zip file so I can review everything."
+
+* Claude successfully added what I asked, and it also added the following: "Please look at these in review, since they go slightly beyond adding annotations:
+    round.py: hit and stand each gained an assert that there is an active seat.
+    probability_engine.py: I renamed a temporary list variable so it no longer changes type from list to tuple.
+    gui/game.py: self.L = L = layout is now two lines.
+    GUI mixin classes: they now declare the attributes and methods they get from Game. It's verbose, but mypy needs it."
 
 
 ## Bad prompts
