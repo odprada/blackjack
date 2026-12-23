@@ -105,6 +105,8 @@ class Hand:
         """Adds the card to the hand."""
         self.cards.append(new_card)
 ```
+
+* This prompt worked because all that was needed was to implement a simple function, which Claude managed to do both quickly and correctly.
         
 ### 2. Splitting the GUI file (Claude)
 
@@ -113,6 +115,8 @@ class Hand:
 * Prompt: "Split the GUI into different files which will be inside of a new gui subfolder inside of the game folder and send them to me. The code must remain as unchanged as possible since this is being done only to relieve the load on the gui.py file."
 
 * Claude completed the task following my instructions and provided all the new files as a package.
+
+* The results were good because this task was essentially copying the code that was already written and pasting it into different files, making sure it still works, and while it's a tedious task for a human, AI excels at this type of task.
 
 
 ### 3. Type hints and docstrings (Claude)
@@ -127,12 +131,17 @@ class Hand:
     gui/game.py: self.L = L = layout is now two lines.
     GUI mixin classes: they now declare the attributes and methods they get from Game. It's verbose, but mypy needs it."
 
+* This was the prompt that took the longest to complete, because Claude had to go through all the project files. This is a repetitive task and humans can miss some details, and Claude managed to find the missing type hints and docstrings in a shorter time than it would've taken me to.
+
+
 
 ## Bad prompts
 
-### 1. Round and Seat classes (Claude)
+### 1. Round and Seat classes (ChatGPT)
 
 * I asked ChatGPT to split the Round and Seat classes (previously both contained in the Round.py file) into two different files. It did split the classes, but it also modified the code without being asked to.
+
+* LLMs seem to often add features that were not requested, and this time ChatGPT implemented code that wasn't really useful or at least didn't seem so to me.
 
 ### 2. Generating specific mats that suit the game implementation (ChatGPT, Gemini, Claude)
 
