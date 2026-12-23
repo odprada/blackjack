@@ -1,3 +1,5 @@
+"""A blackjack hand and its scoring."""
+
 from dataclasses import dataclass
 from .card import Card
 
@@ -21,10 +23,12 @@ class Hand:
 
     @property
     def card_number(self) -> int:
+        """Number of cards in the hand."""
         return len(self.cards)
 
     @property
     def is_blackjack(self) -> bool:
+        """Whether the hand is a two-card 21 that did not come from a split."""
         return self.card_number == 2 and self.value == 21 and not self.is_split
 
     # evaluate function provided by Claude
@@ -39,13 +43,16 @@ class Hand:
 
     @property
     def value(self) -> int:
+        """Best total of the hand, counting aces as 1 where needed."""
         return self._evaluate()[0]
 
     @property
     def is_soft(self) -> bool:
+        """Whether at least one ace is still counted as 11."""
         return self._evaluate()[1]
 
     def __post_init__(self) -> None:
+        """Reject an empty hand."""
         if self.card_number == 0:
             raise ValueError("Hand cannot be empty.")
 

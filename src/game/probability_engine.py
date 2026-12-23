@@ -1,10 +1,17 @@
+"""Exact win, push and loss probabilities for one player against the dealer."""
+
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 
-from ..classes.card import RANKS
+from ..classes.card import RANKS, Card
+from .round import Round
+
+# (dealer's final total, probability) pairs
+Distribution = tuple[tuple[int, float], ...]
 
 
-VALUES = {
+VALUES: dict[str, int] = {
     "A": 11,
     "2": 2,
     "3": 3,
@@ -20,9 +27,9 @@ VALUES = {
     "K": 10,
 }
 
-TARGET_VALUE = 21
-BUST = 22
-DEALER_BLACKJACK = 23
+TARGET_VALUE: int = 21
+BUST: int = 22
+DEALER_BLACKJACK: int = 23
 
 
 @dataclass(frozen=True)
@@ -41,16 +48,19 @@ class OutcomeProbabilities:
 
 @dataclass(frozen=True)
 class Advice:
+    """Outcome probabilities for hitting and standing, with a recommendation."""
     hit: OutcomeProbabilities
     stand: OutcomeProbabilities
     recommended_action: str
 
     @property
     def hit_advantage(self) -> float:
+        """Expected score of hitting minus that of standing."""
         return self.hit.expected_score - self.stand.expected_score
 
 
 def _add_card(total: int, soft_aces: int, rank: str) -> tuple[int, int]:
+    """Return the total and soft-ace count after adding a card of this rank."""
     total += VALUES[rank]
     if rank == "A":
         soft_aces += 1
@@ -60,7 +70,8 @@ def _add_card(total: int, soft_aces: int, rank: str) -> tuple[int, int]:
     return total, soft_aces
 
 
-def _hand_state(cards) -> tuple[int, int]:
+def _hand_state(cards: Iterable[Card]) -> tuple[int, int]:
+    """Return the total and soft-ace count of the given cards."""
     total = 0
     soft_aces = 0
     for card in cards:
@@ -81,7 +92,8 @@ class ProbabilityEngine:
     optimization and does not model betting, doubling, or splitting.
     """
 
-    def __init__(self, round_state):
+    def __init__(self, round_state: Round) -> None:
+        """Read the unseen cards and the player's hand from a one-player round."""
         if len(round_state.seats) != 1:
             raise ValueError("The probability engine is available only in one-player mode.")
         if round_state.dealer_turn or round_state.is_over:
@@ -104,19 +116,28 @@ class ProbabilityEngine:
         self.player_total, self.player_soft_aces = _hand_state(self.player.hand.cards)
 
         self._dealer_distribution = self._build_dealer_distribution()
-        self._stand_cache = {}
-        self._optimal_cache = {}
+        self._stand_cache: dict[
+            tuple[int, tuple[int, ...]], OutcomeProbabilities
+        ] = {}
+        self._optimal_cache: dict[
+            tuple[int, int, tuple[int, ...]], OutcomeProbabilities
+        ] = {}
 
     @staticmethod
     def _normalise(outcomes: tuple[float, float, float]) -> OutcomeProbabilities:
+        """Scale win, push and loss so that they sum to 1."""
         total = sum(outcomes)
         if total == 0:
             return OutcomeProbabilities(0.0, 0.0, 0.0)
         return OutcomeProbabilities(*(value / total for value in outcomes))
 
-    def _build_dealer_distribution(self):
+    def _build_dealer_distribution(
+        self,
+    ) -> Callable[[tuple[int, ...]], Distribution]:
+        """Return a cached function giving the dealer's final-total probabilities."""
         @lru_cache(maxsize=None)
-        def play(total: int, soft_aces: int, counts: tuple[int, ...]):
+        def play(total: int, soft_aces: int, counts: tuple[int, ...]) -> Distribution:
+            """Distribution of final totals when the dealer draws from this hand."""
             if total >= 17:
                 return ((total, 1.0),)
 
@@ -124,7 +145,8 @@ class ProbabilityEngine:
             if remaining == 0:
                 return ((total, 1.0),)
 
-            result = {}
+            result: dict[int, float] = {}
+            branches: Distribution
             for index, count in enumerate(counts):
                 if not count:
                     continue
@@ -142,20 +164,22 @@ class ProbabilityEngine:
             return tuple(result.items())
 
         @lru_cache(maxsize=None)
-        def distribution(counts: tuple[int, ...]):
+        def distribution(counts: tuple[int, ...]) -> Distribution:
+            """Distribution of final totals over every possible hidden card."""
             remaining = sum(counts)
             if remaining == 0:
                 return ((BUST, 1.0),)
 
             up_total, up_soft = _add_card(0, 0, self.upcard_rank)
-            result = {}
+            result: dict[int, float] = {}
+            branches: Distribution
             for index, count in enumerate(counts):
                 if not count:
                     continue
                 hole_rank = RANKS[index]
-                next_counts = list(counts)
-                next_counts[index] -= 1
-                next_counts = tuple(next_counts)
+                remaining_counts = list(counts)
+                remaining_counts[index] -= 1
+                next_counts = tuple(remaining_counts)
 
                 is_natural = (
                     (self.upcard_rank == "A" and VALUES[hole_rank] == 10)
@@ -175,6 +199,7 @@ class ProbabilityEngine:
         return distribution
 
     def _stand(self, total: int, counts: tuple[int, ...]) -> OutcomeProbabilities:
+        """Probabilities when the player stands on this total."""
         key = (total, counts)
         cached = self._stand_cache.get(key)
         if cached is not None:
@@ -198,6 +223,7 @@ class ProbabilityEngine:
     def _hit_then_optimal(
         self, total: int, soft_aces: int, counts: tuple[int, ...]
     ) -> OutcomeProbabilities:
+        """Probabilities when the player hits once and then plays optimally."""
         remaining = sum(counts)
         if remaining == 0:
             return self._stand(total, counts)
@@ -207,9 +233,9 @@ class ProbabilityEngine:
             if not count:
                 continue
             rank = RANKS[index]
-            next_counts = list(counts)
-            next_counts[index] -= 1
-            next_counts = tuple(next_counts)
+            remaining_counts = list(counts)
+            remaining_counts[index] -= 1
+            next_counts = tuple(remaining_counts)
             next_total, next_soft = _add_card(total, soft_aces, rank)
             probability = count / remaining
 
@@ -229,6 +255,7 @@ class ProbabilityEngine:
     def _optimal(
         self, total: int, soft_aces: int, counts: tuple[int, ...]
     ) -> OutcomeProbabilities:
+        """Probabilities of the better choice between hitting and standing."""
         key = (total, soft_aces, counts)
         cached = self._optimal_cache.get(key)
         if cached is not None:

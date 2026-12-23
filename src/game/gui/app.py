@@ -1,3 +1,5 @@
+"""Window setup and the main loop."""
+
 import ctypes
 import sys
 
@@ -9,6 +11,7 @@ from .layout import Layout, choose_scale
 
 
 def main() -> None:
+    """Open the window and run the game until it is closed."""
     if sys.platform == "win32":
         try:
             ctypes.windll.user32.SetProcessDPIAware()

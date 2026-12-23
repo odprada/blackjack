@@ -1,6 +1,12 @@
+"""Progress of a round over time."""
+
+from typing import TYPE_CHECKING
+
+from ...classes.card import Card
 from ...classes.deck import Deck
-from ..probability_engine import ProbabilityEngine
+from ..probability_engine import Advice, ProbabilityEngine
 from ..round import Round
+from ..seat import Seat
 from .config import (
     BOT_THINK_MS,
     DEAL_MS,
@@ -10,16 +16,35 @@ from .config import (
     FLIP_MS,
 )
 
+if TYPE_CHECKING:
+    from ..bot import BlackjackBot
+
 
 class RoundFlowMixin:
     """Dealing, bot turns, dealer turn and probability advice."""
 
+    # Attributes set by Game.__init__, declared here for type checkers.
+    state: str
+    round: Round | None
+    bot: "BlackjackBot"
+    bot_ready_at: int | None
+    advice: Advice | None
+    probability_hints: bool
+    num_players: int
+    num_human_players: int
+    appear: dict[object, int]
+    settle_at: int
+    reveal_at: int | None
+    dealer_ready_at: int
+    finished: bool
+
     @staticmethod
-    def is_bot_seat(seat) -> bool:
+    def is_bot_seat(seat: Seat | None) -> bool:
         """Return whether a seat belongs to an automatically controlled bot."""
         return seat is not None and seat.name.startswith("Bot ")
 
     def refresh_advice(self) -> None:
+        """Recalculate the probability hint for the active player."""
         self.advice = None
         if (
             self.probability_hints
@@ -34,6 +59,7 @@ class RoundFlowMixin:
                 self.advice = None
 
     def new_round(self, now: int) -> None:
+        """Deal a new round and schedule its animation."""
         deck = Deck()
         deck.shuffle()
         self.round = Round(deck, self.num_players)
@@ -41,7 +67,7 @@ class RoundFlowMixin:
             seat.name = f"Bot {index}"
         self.bot_ready_at = None
 
-        order = []
+        order: list[Card] = []
         for i in range(2):
             for seat in self.round.seats:
                 order.append(seat.hand.cards[i])
@@ -54,6 +80,7 @@ class RoundFlowMixin:
         self.refresh_advice()
 
     def update(self, now: int) -> None:
+        """Advance bot turns and the dealer's turn according to the clock."""
         if self.state != "table" or not self.round:
             return
         r = self.round

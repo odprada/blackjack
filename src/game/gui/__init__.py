@@ -1,3 +1,5 @@
+"""Pygame interface of the Blackjack game."""
+
 from .app import main
 from .game import Game
 from .layout import Layout, choose_scale

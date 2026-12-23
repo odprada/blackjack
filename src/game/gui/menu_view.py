@@ -1,13 +1,34 @@
+"""Menu screens."""
+
+from typing import TYPE_CHECKING
+
 import pygame
 
 from ..round import MAX_PLAYERS
 from .config import GOLD, GREY, TEXT_COLOR
+from .layout import Layout
 
 
 class MenuViewMixin:
     """Drawing of the setup and single-player menus."""
 
+    # Provided by Game, declared here for type checkers.
+    L: Layout
+    mat: pygame.Surface
+    font: pygame.font.Font
+    font_big: pygame.font.Font
+    font_title: pygame.font.Font
+    state: str
+    num_human_players: int
+    num_bots: int
+
+    if TYPE_CHECKING:
+        def _text(self, screen: pygame.Surface, font: pygame.font.Font, text: str,
+                  color: tuple[int, int, int], center: tuple[int, int]) -> None:
+            """Draw centred text (implemented by Game)."""
+
     def _draw_menu(self, screen: pygame.Surface) -> None:
+        """Draw the setup menu or the single-player menu."""
         L = self.L
         screen.blit(self.mat, (0, 0))
         self._text(screen, self.font_title, "Blackjack", GOLD, (L.center_x, L.menu_title_y))

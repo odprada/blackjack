@@ -1,7 +1,13 @@
+"""Table screen."""
+
+from typing import TYPE_CHECKING
+
 import pygame
 
 from ...classes.hand import Hand
-from ..round import TARGET
+from ..probability_engine import Advice
+from ..round import TARGET, Round
+from ..seat import Seat
 from .config import (
     DEAL_MS,
     FLIP_MS,
@@ -11,13 +17,16 @@ from .config import (
     OUTCOME_COLORS,
     TEXT_COLOR,
 )
+from .layout import Layout
 
 
 def ease_out(t: float) -> float:
+    """Cubic ease-out curve for animation progress between 0 and 1."""
     return 1 - (1 - t) ** 3
 
 
 def hand_label(hand: Hand) -> str:
+    """Return the text shown under a hand."""
     if hand.is_blackjack:
         return "Blackjack"
     if hand.value > TARGET:
@@ -28,7 +37,33 @@ def hand_label(hand: Hand) -> str:
 class TableViewMixin:
     """Drawing of the table: hands, seat panels, probability hints and status."""
 
+    # Provided by Game, declared here for type checkers.
+    L: Layout
+    mats: dict[int, pygame.Surface]
+    fronts: dict[str, pygame.Surface]
+    back: pygame.Surface
+    shadow: pygame.Surface
+    font: pygame.font.Font
+    font_big: pygame.font.Font
+    round: Round | None
+    advice: Advice | None
+    probability_hints: bool
+    appear: dict[object, int]
+    reveal_at: int | None
+    finished: bool
+
+    if TYPE_CHECKING:
+        @staticmethod
+        def is_bot_seat(seat: Seat | None) -> bool:
+            """Tell whether a seat is a bot (implemented by RoundFlowMixin)."""
+            ...
+
+        def _text(self, screen: pygame.Surface, font: pygame.font.Font, text: str,
+                  color: tuple[int, int, int], center: tuple[int, int]) -> None:
+            """Draw centred text (implemented by Game)."""
+
     def _draw_hand(self, screen: pygame.Surface, hand: Hand, y: int, center_x: int, max_width: int, now: int, hide_second: bool = False, flip_t: float | None = None) -> None:
+        """Draw a hand, including the dealing and card-flip animations."""
         L = self.L
         xs = L.hand_positions(len(hand.cards), center_x, max_width)
         for i, (card, x) in enumerate(zip(hand.cards, xs)):
@@ -54,6 +89,7 @@ class TableViewMixin:
             screen.blit(image, (px, py))
 
     def _draw_panel(self, screen: pygame.Surface, rect: pygame.Rect, active: bool) -> None:
+        """Draw a seat panel, highlighted when it is that seat's turn."""
         L = self.L
         surface = pygame.Surface(rect.size, pygame.SRCALPHA)
         pygame.draw.rect(surface, (5, 19, 14, 105), surface.get_rect(), border_radius=L.panel_radius)
@@ -68,6 +104,7 @@ class TableViewMixin:
         screen.blit(surface, rect.topleft)
 
     def _draw_probability_hint(self, screen: pygame.Surface) -> None:
+        """Draw the probability hint box if hints are on."""
         if not self.probability_hints or self.advice is None:
             return
 
@@ -87,7 +124,9 @@ class TableViewMixin:
         y = rect.y + round(15 * scale)
         line = round(31 * scale)
 
-        def write(value: str, font, color=TEXT_COLOR):
+        def write(value: str, font: pygame.font.Font,
+                  color: tuple[int, int, int] = TEXT_COLOR) -> None:
+            """Draw one line of the box and move down."""
             nonlocal y
             surface = font.render(value, True, color)
             screen.blit(surface, (x, y))
@@ -101,6 +140,7 @@ class TableViewMixin:
         write(f"Suggested: {self.advice.recommended_action}", regular, GOLD)
 
     def _draw_table(self, screen: pygame.Surface, now: int) -> None:
+        """Draw the dealer, all seats, results and the status line."""
         L = self.L
         r = self.round
         if not r:

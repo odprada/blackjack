@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .round import Round
+
 
 class BlackjackBot:
     """Choose hit or stand using basic strategy for the project's rules.
@@ -11,7 +16,7 @@ class BlackjackBot:
     not inspect the dealer's hidden card or the undealt deck.
     """
 
-    def choose_action(self, round_state) -> str:
+    def choose_action(self, round_state: Round) -> str:
         """Return ``"hit"`` or ``"stand"`` for the active seat.
 
         The active seat must have a live decision to make. The dealer's first

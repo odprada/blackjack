@@ -1,7 +1,9 @@
+"""A player's seat at the table."""
+
 from dataclasses import dataclass
 from ..classes.hand import Hand
 
-TARGET = 21
+TARGET: int = 21
 
 @dataclass
 class Seat:

@@ -1,18 +1,21 @@
+"""Rules and turn order of a single round."""
+
 from dataclasses import dataclass, field
 
+from ..classes.card import Card
 from ..classes.deck import Deck
 from ..classes.hand import Hand
-from .seat import Seat, TARGET
+from .seat import Seat, TARGET as TARGET
 
-OUTCOMES = {
+OUTCOMES: dict[str, str] = {
     "p_w": "You win!",
     "p_b": "Blackjack!",
     "d_w": "Dealer wins",
     "t": "Tie",
 }
 
-STAND_VALUE = 17
-MAX_PLAYERS = 4
+STAND_VALUE: int = 17
+MAX_PLAYERS: int = 4
 
 
 @dataclass
@@ -45,10 +48,11 @@ class Round:
     dealer_turn: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
+        """Check the player count, deal the cards and find the first turn."""
         if not 1 <= self.num_players <= MAX_PLAYERS:
             raise ValueError(f"num_players must be between 1 and {MAX_PLAYERS}.")
 
-        hands: list[list] = [[] for _ in range(self.num_players + 1)]
+        hands: list[list[Card]] = [[] for _ in range(self.num_players + 1)]
         for _ in range(2):
             for cards in hands:
                 cards.append(self.deck.draw())
@@ -91,6 +95,7 @@ class Round:
         """Draws a card from the deck and advances to the next seat."""
         if self.dealer_turn:
             return
+        assert self.active_seat is not None
         self.active_seat.hand.add_card(self.deck.draw())
         self._advance()
 
@@ -98,6 +103,7 @@ class Round:
         """Stops the player'S turn without drawing additional cards and advances to the next seat."""
         if self.dealer_turn:
             return
+        assert self.active_seat is not None
         self.active_seat.stood = True
         self._advance()
 
@@ -109,6 +115,7 @@ class Round:
         return True
 
     def play_dealer(self) -> None:
+        """Play the dealer's whole turn at once."""
         while self.dealer_step():
             pass
 

@@ -1,3 +1,5 @@
+"""A shuffleable 52-card deck."""
+
 from .card import Card, RANKS, SUITS
 import random
 
@@ -15,18 +17,22 @@ class Deck:
     """
 
     def __init__(self, seed: int | None = None) -> None:
-        self.cards = [Card(rank, suit) for suit in SUITS for rank in RANKS]
-        self.seed =seed
-        self.rng = random.Random(seed)
+        """Build an ordered deck; the seed makes later shuffles reproducible."""
+        self.cards: list[Card] = [Card(rank, suit) for suit in SUITS for rank in RANKS]
+        self.seed: int | None = seed
+        self.rng: random.Random = random.Random(seed)
 
     def __len__(self) -> int:
+        """Return the number of cards left."""
         return len(self.cards)
 
     def draw(self) -> Card:
+        """Remove and return the top card; raise IndexError if the deck is empty."""
         if not self.cards:
             raise IndexError("Deck is already empty.")
         return self.cards.pop()
 
 
     def shuffle(self) -> None:
+        """Shuffle the remaining cards in place."""
         self.rng.shuffle(self.cards)

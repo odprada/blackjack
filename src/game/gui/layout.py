@@ -1,3 +1,5 @@
+"""Screen geometry and window scaling."""
+
 import os
 
 import pygame
@@ -12,7 +14,9 @@ class Layout:
     """
 
     def __init__(self, scale: float) -> None:
+        """Compute all pixel sizes for the given scale."""
         def s(value: float) -> int:
+            """Scale a design size to pixels, at least 1."""
             return max(1, round(value * scale))
 
         self.scale: float = scale

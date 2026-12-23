@@ -1,3 +1,5 @@
+"""Clickable buttons."""
+
 import pygame
 
 from .config import (
@@ -12,17 +14,23 @@ from .layout import Layout
 
 
 class Button:
+    """A button that triggers a named action."""
     def __init__(self, action: str, label: str, rect: pygame.Rect, layout: Layout) -> None:
+        """Store the action, label, position and layout."""
         self.action: str = action
         self.label: str = label
         self.rect: pygame.Rect = rect
         self.layout: Layout = layout
 
     def draw(self, screen: pygame.Surface, font: pygame.font.Font, mouse_pos: tuple[int, int], mouse_down: bool, enabled: bool) -> None:
+        """Draw the button in its enabled, hovered or pressed state."""
         L = self.layout
         hover = enabled and self.rect.collidepoint(mouse_pos)
         pressed = hover and mouse_down
         action = self.action.split(":", 1)[0]
+        base: tuple[int, ...]
+        highlight: tuple[int, ...]
+        shade: tuple[int, ...]
         base, highlight, shade = BUTTON_PALETTES.get(action, BUTTON_PALETTES["default"])
         if not enabled:
             base = BUTTON_DISABLED

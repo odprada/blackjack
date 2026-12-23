@@ -1,6 +1,9 @@
+"""The Game class that ties menus, table and round flow together."""
+
 import pygame
 
 from ..bot import BlackjackBot
+from ..probability_engine import Advice
 from ..round import MAX_PLAYERS, Round
 from .assets import load_image, load_mat
 from .config import CARDBACK_PATH, FONT_NAMES, MAT_PATH, MAT_PATHS, PATHS
@@ -15,7 +18,9 @@ class Game(RoundFlowMixin, MenuViewMixin, TableViewMixin):
     """Menu + table state, drawing and animation timing. All times are pygame ticks (ms)."""
 
     def __init__(self, layout: Layout) -> None:
-        L = self.L = layout
+        """Load the assets, create the buttons and open the setup menu."""
+        self.L: Layout = layout
+        L = layout
         self.mat: pygame.Surface = load_mat(MAT_PATH, L.window)
         self.mats: dict[int, pygame.Surface] = {n: load_mat(path, L.window) for n, path in MAT_PATHS.items()}
         self.fronts: dict[str, pygame.Surface] = {card: load_image(path, L.card_size) for card, path in PATHS.items()}
@@ -32,9 +37,9 @@ class Game(RoundFlowMixin, MenuViewMixin, TableViewMixin):
         self.num_bots: int = 0
         self.num_players: int = 1
         self.probability_hints: bool = False
-        self.advice = None
+        self.advice: Advice | None = None
         self.round: Round | None = None
-        self.bot = BlackjackBot()
+        self.bot: BlackjackBot = BlackjackBot()
         self.bot_ready_at: int | None = None
 
         self.appear: dict[object, int] = {}
@@ -81,6 +86,7 @@ class Game(RoundFlowMixin, MenuViewMixin, TableViewMixin):
         self.table_keys: dict[int, str] = {pygame.K_h: "hit", pygame.K_s: "stand", pygame.K_n: "new", pygame.K_m: "menu"}
 
     def buttons(self) -> list[Button]:
+        """Return the buttons of the current screen."""
         if self.state == "setup":
             return self.setup_buttons
         if self.state == "single_menu":
@@ -88,6 +94,7 @@ class Game(RoundFlowMixin, MenuViewMixin, TableViewMixin):
         return self.table_buttons
 
     def key_actions(self) -> dict[int, str]:
+        """Return the key-to-action map of the current screen."""
         if self.state == "setup":
             return self.setup_keys
         if self.state == "single_menu":
@@ -95,6 +102,7 @@ class Game(RoundFlowMixin, MenuViewMixin, TableViewMixin):
         return self.table_keys
 
     def enabled_actions(self) -> set[str]:
+        """Return the actions that are currently allowed."""
         if self.state == "setup":
             actions = {"start", "reset"}
             if self.num_human_players > 1:
@@ -119,6 +127,7 @@ class Game(RoundFlowMixin, MenuViewMixin, TableViewMixin):
         return actions
 
     def handle(self, action: str, now: int) -> None:
+        """Apply an action chosen by a button or key."""
         if action == "humans:-" and self.num_human_players > 1:
             self.num_human_players -= 1
         elif action == "humans:+" and self.num_human_players + self.num_bots < MAX_PLAYERS:
@@ -167,6 +176,7 @@ class Game(RoundFlowMixin, MenuViewMixin, TableViewMixin):
         self.new_round(now)
 
     def draw(self, screen: pygame.Surface, mouse_pos: tuple[int, int], mouse_down: bool, now: int) -> None:
+        """Draw the current screen and its buttons."""
         if self.state in ("setup", "single_menu"):
             self._draw_menu(screen)
         else:
@@ -176,5 +186,6 @@ class Game(RoundFlowMixin, MenuViewMixin, TableViewMixin):
             button.draw(screen, self.font, mouse_pos, mouse_down, button.action in enabled)
 
     def _text(self, screen: pygame.Surface, font: pygame.font.Font, text: str, color: tuple[int, int, int], center: tuple[int, int]) -> None:
+        """Draw text centred on a point."""
         surface = font.render(text, True, color)
         screen.blit(surface, surface.get_rect(center=center))
