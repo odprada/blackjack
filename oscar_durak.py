@@ -27,7 +27,7 @@ class OscarDurak(DurakBot):
         pass
 
     # ---------------------------------------------------------------- #
-    #  Entry point                                                      #
+    #  Entry point                                                     #
     # ---------------------------------------------------------------- #
     def make_move(self, state: GameState) -> Move:
         # Track every card that has appeared on the table.
@@ -46,7 +46,7 @@ class OscarDurak(DurakBot):
             return move
 
     # ---------------------------------------------------------------- #
-    #  Helpers                                                          #
+    #  Helpers                                                         #
     # ---------------------------------------------------------------- #
     @staticmethod
     def _full_deck() -> list[Card]:
@@ -62,7 +62,7 @@ class OscarDurak(DurakBot):
         return out
 
     # ---------------------------------------------------------------- #
-    #  Attack                                                           #
+    #  Attack                                                          #
     # ---------------------------------------------------------------- #
     def _attack(self, state: GameState) -> Move:
         if state.deck_size == 0:
@@ -112,9 +112,6 @@ class OscarDurak(DurakBot):
         max_attack = min(room, len(playable))
 
         # ---- Priority 1: force take by card count. ----
-        # If we can attack more cards than opp holds, opp cannot defend all
-        # (partial defense is disallowed by the engine). Opp must take.
-        # Attack the *cheapest* cards so we keep high cards and trumps.
         if max_attack > opp_n:
             ordered = sorted(
                 playable, key=lambda c: (c.suit == trump, _RV[c.rank])
@@ -122,9 +119,6 @@ class OscarDurak(DurakBot):
             return AttackMove(cards=tuple(ordered[:max_attack]))
 
         # ---- Priority 2: force take by safety (card counting). ----
-        # In endgame every card in `never_seen - our_hand` MUST be in opp's
-        # hand: it was never played, so it can't be dead, and the deck is
-        # empty, so it isn't in the deck either.
         never_seen = (
             set(self._full_deck()) - self._seen_played - our_hand - table_set
         )
@@ -138,7 +132,7 @@ class OscarDurak(DurakBot):
             if any(c.beats(card, trump) for c in opp_definite):
                 return 0.0
             # Otherwise, count potential beaters in the "played but not
-            # visible" pool (dead-or-opp-hand). Hypergeometric.
+            # visible" pool. Hypergeometric.
             potential = sum(1 for c in seen_not_visible if c.beats(card, trump))
             if potential == 0:
                 return 1.0
@@ -155,7 +149,6 @@ class OscarDurak(DurakBot):
         safe_cards = [c for c in playable if safety(c) >= 0.9]
         if safe_cards:
             # Attack with the safe card(s) + fillers up to room.
-            # Opp will take everything, so fillers are free growth for opp.
             attack = list(safe_cards[:room])
             for c in playable:
                 if len(attack) >= room:
@@ -165,10 +158,6 @@ class OscarDurak(DurakBot):
             return AttackMove(cards=tuple(attack))
 
         # ---- Priority 3: empty our hand when opp is longer. ----
-        # If hand < opp_n: attacking all forces opp to defend all (or take),
-        # and either way our hand empties while opp still has cards -> we win.
-        # If hand == opp_n: attacking all risks a both-empty draw (and the
-        # engine will loop forever). Skip this branch to avoid that trap.
         if len(playable) == len(hand) and len(hand) != opp_n and len(hand) <= room:
             return AttackMove(cards=tuple(playable))
 
@@ -177,7 +166,7 @@ class OscarDurak(DurakBot):
         return AttackMove(cards=tuple(low[: min(3, room)]))
 
     # ---------------------------------------------------------------- #
-    #  Defense (unchanged, optimal policy)                              #
+    #  Defense                                                         #
     # ---------------------------------------------------------------- #
     def _defend(self, state: GameState) -> Move:
         undefended = state.undefended_cards
