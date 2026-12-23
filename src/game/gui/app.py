@@ -9,6 +9,10 @@ from .config import CAPTION, FPS
 from .game import Game
 from .layout import Layout, choose_scale
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 def main() -> None:
     """Open the window and run the game until it is closed."""
@@ -17,6 +21,8 @@ def main() -> None:
             ctypes.windll.user32.SetProcessDPIAware()
         except Exception:
             pass
+
+    logger.info("Starting Blackjack")
 
     pygame.init()
     arrow_cursor = pygame.cursors.Cursor(pygame.SYSTEM_CURSOR_ARROW)
