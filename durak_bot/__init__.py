@@ -1,6 +1,6 @@
 """Durak bot interface and competition module."""
 
-from bot import (
+from durak_bot.bot import (
     AttackMove,
     Card,
     DefendMove,
@@ -10,7 +10,7 @@ from bot import (
     PassMove,
     TakeMove,
 )
-from game import DurakGame
+from durak_bot.game import DurakGame
 
 __all__ = [
     "Card",

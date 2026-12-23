@@ -25,7 +25,8 @@ env/
 # pycode
 .pytest_cache/
 
-#bots
+#durak code
+durak_bot/
 aggressive_bot.py
 random_bot.py
 

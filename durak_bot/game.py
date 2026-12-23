@@ -19,7 +19,7 @@ from __future__ import annotations
 import random
 from typing import TYPE_CHECKING
 
-from bot import (
+from durak_bot.bot import (
     RANKS,
     SUITS,
     AttackMove,
