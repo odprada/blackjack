@@ -352,4 +352,4 @@ class OscarDurak(DurakBot):
 
 
 # Friendly alias for scripts that expect a simple class name.
-Bot = HybridBot
+Bot = OscarDurak
