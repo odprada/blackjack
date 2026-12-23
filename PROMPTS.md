@@ -143,9 +143,21 @@ class Hand:
 
 * LLMs seem to often add features that were not requested, and this time ChatGPT implemented code that wasn't really useful or at least didn't seem so to me.
 
-### 2. Generating specific mats that suit the game implementation (ChatGPT, Gemini, Claude)
+* To fix it I had to ask it specifically not to modify the features of the code. After the second prompt the task was completed successfully.
 
-* I asked different LLMs to generate game mats for different modes of play, and none of them gave good results. To deal with this I generated one mat with python and used it for every mode, only changing the details through the pygame GUI.
+### 2. Game mats (ChatGPT, Gemini, Claude)
+
+* I asked different LLMs to generate game mats for different modes of play, and none of them gave good results. To deal with this I obtained the python script for one of the mats Claude provided, and I modified it myself so it fits the project. After this I asked Claude to change the layout for the different amounts of players.
+
+* This prompt seemed to hit some limitations of free models, which don't seem to be so good at generating graphics.
+
+
+## Conclusions
+
+* AI is good at clearly defined and repetitive tasks, and helps save time with those. It can also generate code it wasn't asked to write, so all the code has to be reviewed in order to avoid unwanted lines.
+
+* One major weakness of AI, or at least of thee free models I used during the project, was designing coherent and aesthetically pleasant graphics.
+
 
 ## AI usage volume
 
